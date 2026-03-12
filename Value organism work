@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Value Organism</title>
+<script src="https://cdn.jsdelivr.net/npm/ethers/dist/ethers.umd.min.js"></script>
+<style>
+html,body{
+margin:0;
+padding:0;
+overflow:hidden;
+background:black;
+font-family:Arial,sans-serif;
+}
+canvas{
+display:block;
+}
+#hud{
+position:absolute;
+top:20px;
+left:20px;
+color:white;
+font-size:13px;
+line-height:1.7;
+z-index:10;
+}
+button{
+margin-top:8px;
+padding:8px 14px;
+border:none;
+background:white;
+cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+VALUE ORGANISM<br>
+Wallet: <span id="wallet">Disconnected</span><br>
+Balance: <span id="balance">0</span><br>
+Status: <span id="status">Idle</span><br>
+Evolution: <span id="level">1</span><br>
+Energy: <span id="energy">0</span><br>
+<button onclick="connectWallet()">Connect Wallet</button>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let cx = canvas.width/2;
+let cy = canvas.height/2;
+
+let particles = [];
+let evolution = 1;
+let energy = 0;
+let walletConnected = false;
+
+const MAX = 220;
+
+class Particle{
+constructor(){
+this.angle = Math.random()*Math.PI*2;
+this.radius = Math.random()*140;
+this.speed = 0.002 + Math.random()*0.003;
+this.size = Math.random()*2+0.5;
+}
+update(){
+this.angle += this.speed;
+}
+draw(){
+let x = cx + Math.cos(this.angle)*this.radius*evolution;
+let y = cy + Math.sin(this.angle)*this.radius*evolution;
+
+ctx.beginPath();
+ctx.arc(x,y,this.size,0,Math.PI*2);
+ctx.fillStyle='white';
+ctx.fill();
+}
+}
+
+for(let i=0;i<150;i++){
+particles.push(new Particle());
+}
+
+function drawCore(){
+let pulse = 20 + Math.sin(Date.now()*0.004)*8;
+
+let g = ctx.createRadialGradient(cx,cy,5,cx,cy,pulse*5);
+g.addColorStop(0,'rgba(255,255,255,1)');
+g.addColorStop(0.5,'rgba(255,255,255,0.2)');
+g.addColorStop(1,'rgba(0,0,0,0)');
+
+ctx.beginPath();
+ctx.arc(cx,cy,pulse*5,0,Math.PI*2);
+ctx.fillStyle=g;
+ctx.fill();
+
+ctx.beginPath();
+ctx.arc(cx,cy,pulse,0,Math.PI*2);
+ctx.fillStyle='white';
+ctx.fill();
+}
+
+function animate(){
+ctx.fillStyle='rgba(0,0,0,0.08)';
+ctx.fillRect(0,0,canvas.width,canvas.height);
+
+drawCore();
+
+for(let p of particles){
+p.update();
+p.draw();
+}
+
+requestAnimationFrame(animate);
+}
+
+animate();
+
+setInterval(()=>{
+energy += walletConnected ? 12 : 4;
+evolution += 0.02;
+
+document.getElementById("energy").innerText = energy;
+document.getElementById("level").innerText = evolution.toFixed(2);
+
+particles.push(new Particle());
+
+if(particles.length > MAX){
+particles.shift();
+}
+
+},2000);
+
+async function connectWallet(){
+
+const status = document.getElementById("status");
+
+try{
+
+status.innerText = "Detecting";
+
+let provider = null;
+
+if(window.ethereum){
+provider = window.ethereum;
+
+if(window.ethereum.providers){
+provider =
+window.ethereum.providers.find(p=>p.isTrust) ||
+window.ethereum.providers.find(p=>p.isMetaMask) ||
+window.ethereum;
+}
+}
+
+if(!provider){
+status.innerText = "No provider";
+alert("Wallet provider not detected");
+return;
+}
+
+status.innerText = "Requesting";
+
+await provider.request({
+method:"eth_requestAccounts"
+});
+
+const ethersProvider = new ethers.BrowserProvider(provider);
+const signer = await ethersProvider.getSigner();
+const address = await signer.getAddress();
+
+document.getElementById("wallet").innerText = address.slice(0,8)+"...";
+
+status.innerText = "Balance";
+
+const balanceWei = await ethersProvider.getBalance(address);
+const balance = ethers.formatEther(balanceWei);
+
+document.getElementById("balance").innerText = Number(balance).toFixed(4);
+
+walletConnected = true;
+energy += Math.floor(Number(balance)*100);
+
+status.innerText = "Connected";
+
+}catch(err){
+
+console.log(err);
+status.innerText = "Failed";
+alert(err.message);
+
+}
+
+}
+
+window.addEventListener("resize",()=>{
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+cx = canvas.width/2;
+cy = canvas.height/2;
+});
+</script>
+
+</body>
+</html>
